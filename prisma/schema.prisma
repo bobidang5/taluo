@@ -1,0 +1,268 @@
+// Nova Tarot — data model
+//
+// Design notes:
+//  * Every visitor gets a User row immediately (isAnonymous = true) so the
+//    "no sign-up, 30 seconds" funnel from the product spec still produces
+//    durable, server-owned readings. Registering later *upgrades* the same
+//    row, so nothing is lost.
+//  * Readings are server-authoritative: the card is drawn with a CSPRNG on
+//    the server and persisted before the client ever sees it. The client
+//    cannot re-roll, and the reading transcript is replayable.
+//  * Quota is a ledger, not a client counter.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- enums
+
+enum Topic {
+  LOVE
+  CAREER
+  MYSELF
+  CURIOUS
+}
+
+enum SpreadType {
+  SINGLE
+  THREE_CARD
+  CROSS
+}
+
+enum ReadingStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum MessageRole {
+  USER
+  NOVA
+  SYSTEM
+}
+
+enum SafetyLevel {
+  NONE
+  SENSITIVE
+  CRISIS
+}
+
+enum PlanId {
+  FREE
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  NONE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+  INCOMPLETE_EXPIRED
+  UNPAID
+  PAUSED
+}
+
+// ---------------------------------------------------------------- core
+
+model User {
+  id           String   @id @default(cuid())
+  email        String?  @unique
+  passwordHash String?
+  displayName  String?
+  isAnonymous  Boolean  @default(true)
+  timezone     String   @default("UTC")
+  locale       String   @default("en")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  lastSeenAt   DateTime @default(now())
+  deletedAt    DateTime?
+
+  sessions      Session[]
+  birthProfile  BirthProfile?
+  readings      Reading[]
+  subscription  Subscription?
+  usage         UsageDay[]
+  dailyCards    DailyCard[]
+  events        AnalyticsEvent[]
+
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Only the SHA-256 of the opaque session secret is stored.
+  tokenHash String   @unique
+  userAgent String?
+  ip        String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model BirthProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Local civil date/time as the person experienced it.
+  birthDate   String  // YYYY-MM-DD
+  birthTime   String? // HH:mm — null when timeUnknown
+  timeUnknown Boolean @default(false)
+
+  placeName String
+  latitude  Float
+  longitude Float
+  timezone  String // IANA, e.g. "America/Los_Angeles"
+
+  // Denormalised chart snapshot so reads never recompute.
+  chart      Json?
+  chartAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Reading {
+  id       String        @id @default(cuid())
+  userId   String
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic    Topic
+  spread   SpreadType    @default(SINGLE)
+  status   ReadingStatus @default(ACTIVE)
+  question String?
+  title    String?
+  // Snapshot of the astrology context at draw time, so an old reading keeps
+  // its original framing even if the person edits their birth details later.
+  astroSnapshot Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cards    ReadingCard[]
+  messages Message[]
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+}
+
+model ReadingCard {
+  id        String  @id @default(cuid())
+  readingId String
+  reading   Reading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  // Slug into the static deck, e.g. "the-star", "wands-07".
+  cardSlug  String
+  reversed  Boolean @default(false)
+  position  Int     @default(0)
+  // Spread-specific label: "Past", "Present", "Future", "Signifier"…
+  positionLabel String?
+
+  @@unique([readingId, position])
+  @@index([cardSlug])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  readingId String
+  reading   Reading     @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  role      MessageRole
+  content   String      @db.Text
+  safety    SafetyLevel @default(NONE)
+  model     String?
+  inputTokens  Int?
+  outputTokens Int?
+  latencyMs    Int?
+  createdAt DateTime    @default(now())
+
+  @@index([readingId, createdAt])
+}
+
+// ---------------------------------------------------------------- billing
+
+model Subscription {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  plan   PlanId             @default(FREE)
+  status SubscriptionStatus @default(NONE)
+
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
+  stripePriceId        String?
+
+  currentPeriodEnd  DateTime?
+  cancelAtPeriodEnd Boolean   @default(false)
+  trialEndsAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// Stripe delivers at-least-once; this table makes handling exactly-once.
+model ProcessedWebhook {
+  id          String   @id // Stripe event id
+  type        String
+  processedAt DateTime @default(now())
+
+  @@index([processedAt])
+}
+
+// ---------------------------------------------------------------- quota
+
+model UsageDay {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // UTC calendar day, YYYY-MM-DD.
+  day    String
+
+  questions Int @default(0)
+  readings  Int @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, day])
+  @@index([day])
+}
+
+model DailyCard {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day      String // YYYY-MM-DD in the user's timezone
+  cardSlug String
+  reversed Boolean @default(false)
+  blurb    String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, day])
+}
+
+// ---------------------------------------------------------------- ops
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name      String
+  props     Json?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([userId, createdAt])
+}

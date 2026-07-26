@@ -1,0 +1,264 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Nova design system
+   Promoted from the prototype's inline `C` token object into a real theme.
+   Every colour below is referenced by name, never by hex, in components.
+   ========================================================================== */
+
+@theme {
+  /* — brand ------------------------------------------------------------- */
+  --color-gold: #e8c168;
+  --color-gold-hi: #f2d489;
+  --color-gold-deep: #c9a24d;
+  --color-ink: #221850;
+
+  /* — night surfaces ---------------------------------------------------- */
+  --color-night-50: #3a2c7d;
+  --color-night-100: #31256b;
+  --color-night-200: #241a52;
+  --color-night-300: #221755;
+  --color-night-500: #150f38;
+  --color-night-700: #0c0922;
+  --color-night-900: #060414;
+
+  /* — text -------------------------------------------------------------- */
+  --color-t-hi: #f0eafc;
+  --color-t-body: #d8cff4;
+  --color-t-sub: #a89ccf;
+  --color-t-muted: #8b81b6;
+  --color-t-faint: #756c9e;
+  --color-t-ghost: #5d557f;
+
+  /* — semantic ---------------------------------------------------------- */
+  --color-danger: #f2857e;
+  --color-success: #7fd6a8;
+
+  /* — type -------------------------------------------------------------- */
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+
+  /* — motion ------------------------------------------------------------ */
+  --ease-nova: cubic-bezier(0.2, 0, 0, 1);
+
+  /* — radii ------------------------------------------------------------- */
+  --radius-field: 14px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+}
+
+/* Alpha helpers Tailwind can't express as plain colours. Used through
+   arbitrary values, e.g. `bg-[var(--glass)]`. */
+:root {
+  --glass: rgba(255, 255, 255, 0.07);
+  --glass-strong: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.16);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --gold-line-40: rgba(232, 193, 104, 0.4);
+  --gold-line-55: rgba(232, 193, 104, 0.55);
+  --gold-line-75: rgba(232, 193, 104, 0.75);
+  --gold-tint-10: rgba(232, 193, 104, 0.1);
+  --gold-tint-14: rgba(232, 193, 104, 0.14);
+  --gold-tint-18: rgba(232, 193, 104, 0.18);
+  --night-gradient: linear-gradient(170deg, #221755 0%, #150f38 55%, #0c0922 100%);
+
+  color-scheme: dark;
+}
+
+/* ============================================================================
+   Base
+   ========================================================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  /* Prevents iOS Safari from zooming the viewport when a 16px input focuses. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--color-night-900);
+  color: var(--color-t-body);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* Visible, on-brand focus ring for keyboard users only. */
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Native pickers are unreadable on a dark field without this. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.7);
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--gold-tint-18);
+  color: var(--color-t-hi);
+}
+
+/* Slim scrollbar inside chat/journal panes. */
+.nova-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.nova-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.nova-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+}
+
+/* ============================================================================
+   Motion primitives
+   ========================================================================== */
+
+@keyframes nova-twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes nova-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nova-blink {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes nova-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes nova-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes nova-pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.animate-twinkle {
+  animation: nova-twinkle 4s ease-in-out infinite;
+}
+.animate-rise {
+  animation: nova-rise 260ms var(--ease-nova) both;
+}
+.animate-blink {
+  animation: nova-blink 1s infinite;
+}
+.animate-float {
+  animation: nova-float 5s ease-in-out infinite;
+}
+.animate-pulse-ring {
+  animation: nova-pulse-ring 2.4s ease-out infinite;
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+  animation: nova-shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+   Utilities
+   ========================================================================== */
+
+.bg-night-gradient {
+  background: var(--night-gradient);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+/* 3-D card flip primitives */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
